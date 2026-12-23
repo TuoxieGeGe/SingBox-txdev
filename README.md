@@ -5,8 +5,10 @@
 ## 一键安装（SSH root）
 
 ```sh
-curl -fsSL https://raw.githubusercontent.com/TuoxieGeGe/SingBox-txdev/main/install.sh -o /tmp/txdev-install.sh && sh /tmp/txdev-install.sh
+curl -fsSL "https://raw.githubusercontent.com/TuoxieGeGe/SingBox-txdev/main/install.sh?t=$(date +%s)" -o /tmp/txdev-install.sh && sh /tmp/txdev-install.sh
 ```
+
+新机器安装和已有机器升级统一使用上面的命令。时间参数避免旧 CDN 缓存；安装器校验并锁定对应版本的管理器文件。
 
 后续进入中文管理菜单：`sbtx`（旧版 `txdev` 命令仍兼容）
 
