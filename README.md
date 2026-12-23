@@ -8,7 +8,7 @@
 curl -fsSL https://raw.githubusercontent.com/TuoxieGeGe/SingBox-txdev/main/install.sh -o /tmp/txdev-install.sh && sh /tmp/txdev-install.sh
 ```
 
-后续进入中文管理菜单：`txdev`
+后续进入中文管理菜单：`sbtx`（旧版 `txdev` 命令仍兼容）
 
 ```
 1. 一键搭建本机 VLESS + HY2（IPv4/IPv6）
@@ -32,7 +32,7 @@ curl -fsSL https://raw.githubusercontent.com/TuoxieGeGe/SingBox-txdev/main/insta
 
 查看服务日志（systemd）：`journalctl -u singbox-txdev -n 30 --no-pager`。
 
-在新机器先安装，选择 1 或 2；已安装的机器直接执行 `txdev`。再次运行安装器会保留节点配置。
+在新机器先安装，选择 1 或 2；已安装的机器直接执行 `sbtx`。再次运行安装器会保留节点配置。
 内核下载自 [SagerNet/sing-box v1.14.10](https://github.com/SagerNet/sing-box/releases/tag/v1.14.10)，按照上游资产 SHA-256 校验。
 
 ## 测试
