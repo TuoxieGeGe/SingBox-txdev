@@ -47,13 +47,15 @@ def request(settings, endpoint, payload=None):
         "Content-Type": "application/json",
         "Cache-Control": "no-cache",
         "Accept": "application/json",
+        "User-Agent": "SingBox-txdev-managed/1.0",
     })
     try:
         with urllib.request.build_opener(NoRedirect()).open(req, timeout=4) as r:
             data = r.read(1024 * 1024 + 1)
     except urllib.error.HTTPError as e:
-        if e.code in (401, 403): raise Denied("代理令牌已被撤销") from None
-        raise
+        if e.code == 401: raise Denied("HTTP 401：代理令牌未通过认证，请在 MiSub 重新生成服务器代理令牌") from None
+        if e.code == 403: raise Denied("HTTP 403：请求被网站拒绝，请检查 Cloudflare 安全事件（不是令牌已撤销的证明）") from None
+        raise RuntimeError(f"MiSub 请求失败（HTTP {e.code}）") from None
     if len(data) > 1024 * 1024:
         raise ValueError("响应过大")
     return json.loads(data)
@@ -159,7 +161,19 @@ def configure():
     if not sources: raise SystemExit("先通过 sbtx 创建本机或中转节点")
     if SETTINGS.exists() and input("已有托管配置，重新配置需停止独立托管入口。继续？[y/N] ").strip().lower()!="y": return
     url=input("MiSub 网站根地址（https://...）：").strip().rstrip("/")
+    parsed=urllib.parse.urlsplit(url)
+    if parsed.scheme!="https" or not parsed.hostname or parsed.username or parsed.password or parsed.path or parsed.query or parsed.fragment:
+        raise SystemExit("网站地址格式错误，填写 HTTPS 根地址")
     token=getpass.getpass("粘贴 MiSub 代理令牌（不回显）：").strip()
+    if not re.fullmatch(r"[0-9a-f]{64}",token):
+        raise SystemExit("代理令牌格式错误，必须粘贴服务器生成的 64 位十六进制令牌")
+    try:
+        snapshot=request({"url":url,"token":token},"snapshot")
+        if not isinstance(snapshot,dict) or snapshot.get("leaseSeconds")!=LEASE or not snapshot.get("agentId"):
+            raise ValueError("MiSub 返回的代理身份不合法")
+    except (Denied,RuntimeError,ValueError,OSError) as err:
+        raise SystemExit(f"代理认证预检失败：{err}") from None
+    print("代理认证通过。")
     print("选择要托管的现有入站；旧节点和共享凭据保留，不会被覆盖。")
     keys=list(sources)
     for idx,k in enumerate(keys,1):
@@ -177,8 +191,10 @@ def configure():
         name=input(f"{g['name']} {kind} 托管节点名称（回车用原名）：").strip() or g["name"]
         while True:
             try:
-                port=int(input(f"{name} 独立监听端口（未占用 {kind}，必填）："))
+                raw_port=input(f"{name} 独立监听端口（{kind}，回车随机）：").strip()
+                port=int(raw_port) if raw_port else m.available(0,kind,i["listen"])
                 if 1024<=port<=65535 and (kind,port) not in used and m.available(port,kind,i["listen"]):
+                    print(f"使用监听端口：{port}")
                     break
             except (ValueError,OSError):
                 pass
@@ -192,8 +208,11 @@ def configure():
     parsed=urllib.parse.urlsplit(url)
     if parsed.scheme!="https" or not parsed.hostname or parsed.username or parsed.password or parsed.path or parsed.query or parsed.fragment or not re.fullmatch(r"[0-9a-f]{64}",token): raise ValueError("网站或令牌格式无效")
     items,_=catalog(data,m.load())
-    response=request(data,"inventory",{"nodes":items})
-    if response.get("ok") is not True: raise ValueError("注册节点失败")
+    try:
+        response=request(data,"inventory",{"nodes":items})
+        if response.get("ok") is not True: raise ValueError("注册节点失败")
+    except (Denied,RuntimeError,ValueError,OSError) as err:
+        raise SystemExit(f"代理清单上传失败：{err}") from None
     m.atomic(SETTINGS,data)
     print("托管节点清单已注册。请确认防火墙/NAT 允许新监听端口，再启动托管服务。")
     for entry in entries:print(entry["name"],entry["port"],"公网端口",entry["public_port"])
