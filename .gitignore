@@ -1,0 +1,9 @@
+__pycache__/
+*.pyc
+nodes.json
+nodes.backup.json
+config.json
+pending.json
+*.key
+*.crt
+*.pem
