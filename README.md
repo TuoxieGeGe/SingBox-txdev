@@ -19,6 +19,7 @@ curl -fsSL https://raw.githubusercontent.com/TuoxieGeGe/SingBox-txdev/main/insta
 0. 退出
 ```
 
+- 节点名称回车可按协议自动命名；同类自动名称追加编号。
 - **本机节点**：生成 VLESS Reality + Vision 和 Hysteria2，TCP/UDP 端口随机或输入指定端口。检测到可用 IPv4/IPv6 时可输出两种地址的链接；没有公网 IPv6 不会凭空生成 IPv6。输入 `-` 可跳过相应地址。
 - **中转节点**：只需要粘贴已有落地机的完整 VLESS Reality TCP 链接（密码输入不回显）。每次追加独立入站、出站、路由、UUID、密钥及端口；不会覆盖旧中转。其他类型的落地链接暂不支持。
 - **NAT**：自行在服务商控制台取得公网入口地址和映射端口，按提示填写内部监听端口与 IPv4 外部映射端口。自动识别的出口 IP 不一定就是 NAT 入口。IPv6 链接使用内部端口。

@@ -9,7 +9,7 @@ STATE = ROOT / "nodes.json"
 CONFIG = ROOT / "config.json"
 CORE = "/usr/local/lib/singbox-txdev/sing-box"
 SERVICE = "singbox-txdev"
-VERSION = "1.0.0"
+VERSION = "1.0.1"
 SNI = "www.npmjs.com"
 HY_SNI = "singbox-txdev.local"
 FLOW = "xtls-rprx-vision"
@@ -164,11 +164,20 @@ def address_prompt(host):
     if not addresses: raise ValueError("至少需要一个入口地址")
     return addresses
 
-def name_prompt(nodes):
-    name = input("节点名称：").strip()
-    if not name or any(n["name"].casefold()==name.casefold() for n in nodes):
-        raise ValueError("名称不能为空或重复")
-    return name
+def name_prompt(nodes, relay=False):
+    name = input("节点名称（回车按协议自动命名）：").strip()
+    used = {n["name"].casefold() for n in nodes}
+    if name:
+        if name.casefold() in used:
+            raise ValueError("名称不能重复")
+        return name, 0
+    base = "VLESS" if relay else "VLESS + HY2"
+    seq = max([n.get("auto_seq",0) for n in nodes] or [0])+1
+    while True:
+        name = base if seq==1 else f"{base} {seq:02d}"
+        if name.casefold() not in used:
+            return name, seq
+        seq += 1
 
 def keypair():
     result = output(CORE,"generate","reality-keypair")
@@ -246,7 +255,12 @@ def links(n):
     for ver, host in n["addresses"].items():
         for i, meta in zip(n["inbounds"],n["share"]):
             port=meta.get("public_port",i["listen_port"]) if ver=="4" else i["listen_port"]
-            label=quote(n["name"]+" | IPv"+ver+" | "+("VLESS" if i["type"]=="vless" else "HY2"),safe="")
+            protocol="VLESS" if i["type"]=="vless" else "HY2"
+            seq=n.get("auto_seq",0)
+            if seq:
+                label=quote(protocol+(f" {seq:02d}" if seq>1 else "")+" | IPv"+ver,safe="")
+            else:
+                label=quote(n["name"]+" | IPv"+ver+" | "+protocol,safe="")
             if i["type"]=="vless":
                 params={"encryption":"none","flow":FLOW,"security":"reality","type":"tcp","fp":"chrome",
                         "sni":meta["sni"],"pbk":meta["pbk"],"sid":meta["sid"]}
@@ -257,7 +271,7 @@ def links(n):
     return result
 
 def new_node(nodes, relay=False):
-    name = name_prompt(nodes)
+    name, auto_seq = name_prompt(nodes,relay)
     tag = "tx-"+uuid.uuid4().hex[:12]
     host = listen_host()
     addresses = address_prompt(host)
@@ -267,7 +281,7 @@ def new_node(nodes, relay=False):
     tcp=port_prompt(nodes,"TCP",host)
     vi,vs=reality_entry(tag+"-vless",tcp,host)
     vs["public_port"]=mapped_port(tcp,addresses)
-    n={"name":name,"kind":"中转" if relay else "本机","addresses":addresses,
+    n={"name":name,"auto_seq":auto_seq,"kind":"中转" if relay else "本机","addresses":addresses,
        "inbounds":[vi],"share":[vs]}
     if o: n["outbound"]=o
     else:

@@ -1,5 +1,7 @@
 import tempfile, pathlib, json, subprocess, unittest, uuid, copy, socket, os
 import manager as m
+from unittest.mock import patch
+from urllib.parse import unquote, urlsplit
 
 class CoreTests(unittest.TestCase):
     def setUp(self):
@@ -33,6 +35,15 @@ class CoreTests(unittest.TestCase):
         self.assertEqual(len(m.config([n,r,r2])["inbounds"]),4)
         self.check([n,r2]); self.check([r]); self.check([n])
         self.assertIn("[2001:db8::10]",m.links(n)[2])
+    def test_automatic_name(self):
+        with patch("builtins.input",return_value=""):
+            n,seq=m.name_prompt([])
+            self.assertEqual((n,seq),("VLESS + HY2",1))
+            n2,seq2=m.name_prompt([{"name":n,"auto_seq":seq}],True)
+            self.assertEqual((n2,seq2),("VLESS 02",2))
+        v,vs=m.reality_entry("auto-test-v",46325,"::")
+        node={"name":n,"auto_seq":seq,"addresses":{"4":"192.0.2.10"},"inbounds":[v],"share":[vs]}
+        self.assertEqual(unquote(urlsplit(m.links(node)[0]).fragment),"VLESS | IPv4")
     def test_parse_reject(self):
         with self.assertRaises(ValueError): m.parse_vless("vless://wrong@host:443?security=tls","x")
 
