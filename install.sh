@@ -108,8 +108,9 @@ cat > "$tmp/txdev" <<'WRAP'
 #!/bin/sh
 exec python3 /usr/local/lib/singbox-txdev/manager.py "$@"
 WRAP
+install -m 755 "$tmp/txdev" /usr/local/bin/sbtx
 install -m 755 "$tmp/txdev" /usr/local/bin/txdev
-echo "安装完成，以后执行 txdev 即可进入管理菜单。"
+echo "安装完成，以后执行 sbtx 即可进入管理菜单。"
 rm -rf "$tmp"
 trap - EXIT HUP INT TERM
-exec /usr/local/bin/txdev
+exec /usr/local/bin/sbtx
