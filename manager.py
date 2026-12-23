@@ -9,7 +9,10 @@ STATE = ROOT / "nodes.json"
 CONFIG = ROOT / "config.json"
 CORE = "/usr/local/lib/singbox-txdev/sing-box"
 SERVICE = "singbox-txdev"
-VERSION = "1.0.1"
+VERSION = "1.1.0"
+AI_TAG = "tx-ai-out"
+AI_RULE_TAG = "tx-ai-domains"
+AI_RULE_URL = "https://raw.githubusercontent.com/MetaCubeX/meta-rules-dat/sing/geo/geosite/category-ai-!cn.srs"
 SNI = "www.npmjs.com"
 HY_SNI = "singbox-txdev.local"
 FLOW = "xtls-rprx-vision"
@@ -47,12 +50,27 @@ def config(nodes):
          "dns":{"servers":[{"type":"local","tag":"local"}],"final":"local"},
          "inbounds":[], "outbounds":[{"type":"direct","tag":"direct"}],
          "route":{"rules":[],"final":"direct","default_domain_resolver":"local"}}
+    direct_tags=[]
+    ai = next((n for n in nodes if n.get("kind")=="AI"),None)
     for n in nodes:
+        if n.get("kind")=="AI":
+            continue
         c["inbounds"].extend(n["inbounds"])
         if n.get("outbound"):
             c["outbounds"].append(n["outbound"])
             c["route"]["rules"].append({"inbound":n["inbounds"][0]["tag"],
                                        "action":"route","outbound":n["outbound"]["tag"]})
+        else:
+            direct_tags.extend(i["tag"] for i in n["inbounds"])
+    if ai and direct_tags:
+        c["outbounds"].append(ai["outbound"])
+        c["route"]["rule_set"]=[{"type":"remote","tag":AI_RULE_TAG,
+            "format":"binary","url":AI_RULE_URL,"update_interval":"24h"}]
+        c["route"]["rules"].extend([
+            {"inbound":direct_tags,"action":"sniff"},
+            {"inbound":direct_tags,"rule_set":[AI_RULE_TAG],"action":"route","outbound":AI_TAG}
+        ])
+        c["experimental"]={"cache_file":{"enabled":True,"path":str(ROOT/"ai-cache.db")}}
     return c
 
 def load():
@@ -74,7 +92,7 @@ def apply(old, new):
             atomic(CONFIG, config(new))
             atomic(STATE, new)
             service("restart")
-            time.sleep(1)
+            time.sleep(3 if any(n.get("kind")=="AI" for n in new) else 1)
             service("check")
         except BaseException:
             atomic(CONFIG, config(old))
@@ -300,9 +318,54 @@ def new_node(nodes, relay=False):
 def list_nodes(nodes, details=False):
     if not nodes: print("暂无节点"); return
     for i,n in enumerate(nodes,1):
+        if n.get("kind")=="AI":
+            out=n["outbound"]
+            print(f"{i}. AI 分流 | {out['server']}:{out['server_port']} | 通过菜单 6 管理")
+            continue
         ports=" / ".join(x["type"]+":"+str(x["listen_port"]) for x in n["inbounds"])
         print(f"{i}. {n['name']} | {n['kind']} | {ports}")
         if details: print(*links(n),sep="\n")
+
+def verify_ai_rules():
+    print("正在下载并校验 MetaCubeX 海外 AI 规则库……",flush=True)
+    with tempfile.TemporaryDirectory(dir=ROOT) as folder:
+        p=pathlib.Path(folder)
+        run("curl","-fsSL","--connect-timeout","10","--max-time","30",AI_RULE_URL,"-o",str(p/"ai.srs"))
+        run(CORE,"rule-set","decompile",str(p/"ai.srs"),"-o",str(p/"ai.json"))
+        rule=json.loads((p/"ai.json").read_text())
+        if not rule.get("rules"): raise ValueError("AI 规则库为空")
+    print("AI 规则库校验通过。")
+
+def ai_menu(nodes):
+    current=next((n for n in nodes if n.get("kind")=="AI"),None)
+    if current:
+        out=current["outbound"]
+        print(f"当前 AI 落地：{out['server']}:{out['server_port']}")
+    else:
+        print("AI 分流：未启用")
+    print("规则库：MetaCubeX category-ai-!cn / 24h 自动更新")
+    print("1. 启用或更换 AI 落地 VLESS")
+    print("2. 关闭 AI 分流")
+    print("0. 返回")
+    choice=input("请选择：").strip()
+    rest=[n for n in nodes if n.get("kind")!="AI"]
+    if choice=="1":
+        if not any(n.get("kind")=="本机" for n in rest):
+            raise ValueError("请先使用选项 1 创建本机节点")
+        out=parse_vless(getpass.getpass("粘贴 AI 落地完整 VLESS 链接（隐藏输入）："),AI_TAG)
+        verify_ai_rules()
+        policy={"name":"AI 分流","kind":"AI","inbounds":[],"addresses":{},"share":[],"outbound":out}
+        apply(nodes,rest+[policy])
+        print("AI 分流已启用：本机 VLESS/HY2 命中海外 AI 域名库时走落地，其他直出。")
+        print("原有全流量中转节点及分享链接保持不变；请实测 AI 访问。")
+    elif choice=="2":
+        if not current:
+            print("AI 分流未启用"); return
+        if input("确认关闭 AI 分流并恢复本机直出？[y/N]：").lower()=="y":
+            apply(nodes,rest)
+            print("AI 分流已关闭，原节点链接不变。")
+    elif choice!="0":
+        print("无效选项")
 
 def menu():
     recover()
@@ -314,6 +377,7 @@ def menu():
         print("3. 查看所有节点与链接")
         print("4. 删除指定节点")
         print("5. 查看服务状态")
+        print("6. AI 域名库分流（指定 VLESS 落地）")
         print("0. 退出")
         try:
             choice=input("请选择：").strip()
@@ -329,6 +393,7 @@ def menu():
                 if input("确认删除 "+nodes[i-1]["name"]+"？[y/N]：").lower()=="y":
                     apply(nodes,nodes[:i-1]+nodes[i:]); print("已删除，其他节点保留")
             elif choice=="5": service("status")
+            elif choice=="6": ai_menu(nodes)
             elif choice=="0": return
             else: print("无效选项")
         except (EOFError,KeyboardInterrupt): print("\n已退出"); return
