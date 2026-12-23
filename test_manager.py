@@ -44,6 +44,26 @@ class CoreTests(unittest.TestCase):
         v,vs=m.reality_entry("auto-test-v",46325,"::")
         node={"name":n,"auto_seq":seq,"addresses":{"4":"192.0.2.10"},"inbounds":[v],"share":[vs]}
         self.assertEqual(unquote(urlsplit(m.links(node)[0]).fragment),"VLESS | IPv4")
+    def test_ai_rules_only_direct(self):
+        v,vs=m.reality_entry("tx-direct",46325,"::")
+        h,hs=m.hy_entry("tx-hy",46326,"::")
+        n={"name":"本机","kind":"本机","addresses":{"4":"192.0.2.10"},"inbounds":[v,h],"share":[vs,hs]}
+        ri,rs=m.reality_entry("tx-relay",46327,"::")
+        link=m.links(n)[0]
+        r={"name":"中转","kind":"中转","addresses":{"4":"192.0.2.11"},"inbounds":[ri],"share":[rs],"outbound":m.parse_vless(link,"tx-relay-out")}
+        ai={"name":"AI 分流","kind":"AI","inbounds":[],"addresses":{},"share":[],"outbound":m.parse_vless(link,m.AI_TAG)}
+        before=copy.deepcopy([n,r])
+        c=m.config([n,r,ai]); self.check([n,r,ai])
+        self.assertEqual([n,r],before)
+        self.assertEqual(c["route"]["rules"][0]["inbound"],"tx-relay")
+        self.assertEqual(c["route"]["rules"][1]["action"],"sniff")
+        self.assertEqual(c["route"]["rules"][2]["inbound"],["tx-direct","tx-hy"])
+        self.assertEqual(c["route"]["rules"][2]["outbound"],m.AI_TAG)
+        self.assertEqual(c["route"]["final"],"direct")
+        self.assertEqual(c["route"]["rule_set"][0]["update_interval"],"24h")
+        self.assertTrue(c["experimental"]["cache_file"]["enabled"])
+        self.assertNotIn("rule_set",m.config([n,r])["route"])
+        self.assertNotIn("rule_set",m.config([r,ai])["route"])
     def test_parse_reject(self):
         with self.assertRaises(ValueError): m.parse_vless("vless://wrong@host:443?security=tls","x")
 
