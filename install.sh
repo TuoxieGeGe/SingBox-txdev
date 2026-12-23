@@ -59,8 +59,8 @@ if [ ! -x "$lib/sing-box" ] || ! "$lib/sing-box" version | grep -q "^sing-box ve
     mv -f "$lib/sing-box.new" "$lib/sing-box"
 fi
 echo "下载并校验 txdev 管理器..."
-curl -fLSs --connect-timeout 15 --max-time 60 "https://raw.githubusercontent.com/TuoxieGeGe/SingBox-txdev/7b282637940e7b9092aa2d66cd7b09b970345bfd/manager.py" -o "$tmp/manager.py"
-printf '%s  %s\n' fdf134d8e09e1a2409045fadb09cef5a020d8b77f2e53dc64fc92c0854fa1538 "$tmp/manager.py" | sha256sum -c -
+curl -fLSs --connect-timeout 15 --max-time 60 "https://raw.githubusercontent.com/TuoxieGeGe/SingBox-txdev/dc4930e1253865bd5926fa12e1eee185362acd83/manager.py" -o "$tmp/manager.py"
+printf '%s  %s\n' 532200a924b791867dc10721609a0ce2b85a61e2c50a72a5264ab562452ca9b1 "$tmp/manager.py" | sha256sum -c -
 python3 -m py_compile "$tmp/manager.py"
 install -m 755 "$tmp/manager.py" "$lib/manager.py.new"
 mv -f "$lib/manager.py.new" "$lib/manager.py"
