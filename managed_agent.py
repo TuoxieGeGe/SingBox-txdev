@@ -18,6 +18,7 @@ import urllib.error
 import urllib.parse
 import urllib.request
 import uuid
+import unicodedata
 
 import manager as m
 
@@ -141,6 +142,18 @@ def build_config(selected, nodes, snapshot, agent_id=None):
         config["experimental"]["cache_file"]["path"] = str(ROOT/"ai-cache.db")
     return config
 
+def parse_indexes(value, limit):
+    # Some SSH terminals using a legacy locale deliver UTF-8 as escaped bytes.
+    repaired = value.encode("utf-8", "surrogateescape").decode("utf-8", "replace")
+    normalized = unicodedata.normalize("NFKC", repaired).strip()
+    pieces = re.split(r"[,、;\s\ufffd]+", normalized)
+    if not pieces or any(not re.fullmatch(r"[0-9]+", p) for p in pieces):
+        raise ValueError("节点选择无效")
+    indexes = [int(p) for p in pieces]
+    if len(set(indexes)) != len(indexes) or any(i < 1 or i > limit for i in indexes):
+        raise ValueError("节点选择无效")
+    return indexes
+
 def configure():
     sources=list_sources(m.load())
     if not sources: raise SystemExit("先通过 sbtx 创建本机或中转节点")
@@ -151,9 +164,12 @@ def configure():
     keys=list(sources)
     for idx,k in enumerate(keys,1):
         g,i,_=sources[k]; print(idx,g["name"],i["type"],"原端口",i["listen_port"])
-    choices=input("输入序号，用逗号分隔：").split(",")
-    indexes=[int(x.strip()) for x in choices]
-    if not indexes or len(set(indexes))!=len(indexes) or any(x<1 or x>len(keys) for x in indexes):raise ValueError("节点选择无效")
+    while True:
+        try:
+            indexes=parse_indexes(input("输入序号（例如 1,3,4，支持中英文逗号）："),len(keys))
+            break
+        except ValueError:
+            print("节点选择无效，请重新输入（例如 1,3,4）。")
     entries=[]; used=set()
     for idx in indexes:
         tag=keys[idx-1]; g,i,_=sources[tag]
